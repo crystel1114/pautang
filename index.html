@@ -4,7 +4,7 @@
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:600px;margin:0 auto;padding:16px;background:#f8fafc;color:#0f172a}
 section{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin:12px 0}
-input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #cbd5e1}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #cbd5e1}
 button{background:#059669;color:#fff;border:0}
 li{margin:4px 0}.bal{font-size:2rem;font-weight:800;color:#e11d48}
 </style></head><body>
@@ -12,6 +12,8 @@ li{margin:4px 0}.bal{font-size:2rem;font-weight:800;color:#e11d48}
 <div id="out">Loading…</div>
 <section id="pay" hidden>
 <h2>Send a payment for approval</h2>
+<label>Payment for<select id="who"></select></label>
+<label>Your name (sender)<input id="from" maxlength="50"></label>
 <label>Amount paid<input id="amount" type="number" min="1" step="0.01"></label>
 <label>Notes<input id="note" maxlength="200"></label>
 <label>Screenshot of payment<input id="shot" type="file" accept="image/*"></label>
@@ -29,15 +31,19 @@ async function call(body){
 }
 async function load(){
   try{
-    const d = await call({action:'view'}), p = d.person;
+    const d = await call({action:'view'});
     const money = n => esc(d.currency) + Number(n).toLocaleString('en-PH', {minimumFractionDigits:2});
     const sum = a => a.reduce((t,x) => t + Number(x.amount), 0);
     const list = (a, f) => '<ul>' + (a.map(x => '<li>' + esc(x.date) + ': ' + f(x) + ' ' + money(x.amount) + '</li>').join('') || '<li>None yet</li>') + '</ul>';
     $('title').textContent = d.title;
-    $('out').innerHTML = `<section><h2>${esc(p.name)}</h2><div class="bal">${money(Math.max(0, sum(p.orders) - sum(p.payments)))}</div>
-      <small>Updated ${esc(d.lastUpdated)}</small><h3>Orders</h3>${list(p.orders, x => esc(x.item))}
+    $('out').innerHTML = `<p>Updated ${esc(d.lastUpdated)}</p>` + d.people.map(p => `<section><h2>${esc(p.name)}</h2>
+      <div class="bal">${money(Math.max(0, sum(p.orders) - sum(p.payments)))}</div>
+      <h3>Orders</h3>${list(p.orders, x => esc(x.item))}
       <h3>Approved payments</h3>${list(p.payments, x => esc(x.note))}
-      <h3>Submitted by you</h3>${list(d.subs, x => '<b>' + esc(x.status) + '</b> ' + esc(x.note))}</section>`;
+      <h3>Submitted online</h3>${list(d.subs.filter(s => s.personId === p.id), x => '<b>' + esc(x.status) + '</b> ' + esc(x.note))}</section>`).join('');
+    const chosen = $('who').value;
+    $('who').innerHTML = '<option value="">Choose a name</option>' + d.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    $('who').value = chosen;
     $('pay').hidden = false;
   }catch(e){ $('out').textContent = 'Could not load: ' + e.message; }
 }
@@ -49,10 +55,10 @@ async function shrink(file){
 }
 $('send').onclick = async () => {
   const file = $('shot').files[0], amount = Number($('amount').value);
-  if (!(amount > 0) || !file) return $('msg').textContent = 'Enter the amount and attach a screenshot.';
+  if (!$('who').value || !$('from').value.trim() || !(amount > 0) || !file) return $('msg').textContent = 'Choose a name, enter your name and the amount, and attach a screenshot.';
   $('send').disabled = true; $('msg').textContent = 'Sending…';
   try{
-    await call({action:'submit', amount, note:$('note').value, image:await shrink(file)});
+    await call({action:'submit', amount, personId:$('who').value, note:'From ' + $('from').value.trim() + ': ' + $('note').value, image:await shrink(file)});
     $('amount').value = $('note').value = $('shot').value = '';
     $('msg').textContent = 'Sent. Status: pending approval.';
     load();
